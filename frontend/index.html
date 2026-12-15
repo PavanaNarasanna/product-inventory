@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en" ng-app="inventoryApp">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Product Inventory</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+<body ng-controller="AppController as app">
+
+    <!-- ── Navbar ────────────────────────────────────────────────── -->
+    <nav class="navbar">
+        <div class="navbar-brand">📦 Product Inventory</div>
+        <div class="navbar-links">
+            <a href="#" ng-click="app.setView('products')"
+               ng-class="{active: app.currentView === 'products'}">Products</a>
+            <a href="#" ng-click="app.setView('categories')"
+               ng-class="{active: app.currentView === 'categories'}">Categories</a>
+            <a href="#" ng-click="app.setView('lowstock')"
+               ng-class="{active: app.currentView === 'lowstock'}">⚠ Low Stock</a>
+        </div>
+    </nav>
+
+    <!-- ── Toast Notification ────────────────────────────────────── -->
+    <div class="toast" ng-class="{'toast-show': app.toast.visible, 'toast-error': app.toast.error}">
+        {{ app.toast.message }}
+    </div>
+
+    <div class="container">
+
+        <!-- ══════════════════════════════════════════════════════════
+             PRODUCTS VIEW
+        ═══════════════════════════════════════════════════════════ -->
+        <div ng-show="app.currentView === 'products'">
+
+            <!-- Page header -->
+            <div class="page-header">
+                <h1>Products</h1>
+                <button class="btn btn-primary" ng-click="app.openProductForm()">+ Add Product</button>
+            </div>
+
+            <!-- Search & Filter bar -->
+            <div class="filter-bar">
+                <input type="text" class="input" placeholder="Search by name or description…"
+                       ng-model="app.search.keyword"
+                       ng-change="app.onSearchChange()" />
+                <select class="input" ng-model="app.search.categoryId"
+                        ng-change="app.loadProducts()">
+                    <option value="">All Categories</option>
+                    <option ng-repeat="c in app.categories" value="{{c.id}}">{{c.name}}</option>
+                </select>
+                <select class="input" ng-model="app.search.sortBy"
+                        ng-change="app.loadProducts()">
+                    <option value="name">Sort: Name</option>
+                    <option value="price">Sort: Price</option>
+                    <option value="stock">Sort: Stock</option>
+                    <option value="createdAt">Sort: Date Added</option>
+                </select>
+                <select class="input" ng-model="app.search.direction"
+                        ng-change="app.loadProducts()">
+                    <option value="asc">↑ Ascending</option>
+                    <option value="desc">↓ Descending</option>
+                </select>
+            </div>
+
+            <!-- Loading state -->
+            <div class="loading" ng-show="app.loading.products">Loading products…</div>
+
+            <!-- Products table -->
+            <div ng-hide="app.loading.products">
+                <table class="table" ng-show="app.products.length > 0">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Name</th>
+                            <th>SKU</th>
+                            <th>Category</th>
+                            <th>Price</th>
+                            <th>Stock</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr ng-repeat="p in app.products"
+                            ng-class="{'low-stock-row': p.stock <= 10}">
+                            <td>{{ p.id }}</td>
+                            <td>
+                                <div class="product-name">{{ p.name }}</div>
+                                <div class="product-desc">{{ p.description }}</div>
+                            </td>
+                            <td><span class="badge">{{ p.sku || '—' }}</span></td>
+                            <td>{{ p.category ? p.category.name : '—' }}</td>
+                            <td class="price">${{ p.price | number:2 }}</td>
+                            <td>
+                                <span ng-class="{'stock-low': p.stock <= 10, 'stock-ok': p.stock > 10}">
+                                    {{ p.stock }}
+                                </span>
+                            </td>
+                            <td class="actions">
+                                <button class="btn btn-sm btn-secondary"
+                                        ng-click="app.openStockModal(p)">Stock</button>
+                                <button class="btn btn-sm btn-primary"
+                                        ng-click="app.openProductForm(p)">Edit</button>
+                                <button class="btn btn-sm btn-danger"
+                                        ng-click="app.deleteProduct(p.id)">Delete</button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="empty-state" ng-show="app.products.length === 0">
+                    No products found. <a href="#" ng-click="app.openProductForm()">Add one now.</a>
+                </div>
+
+                <!-- Pagination -->
+                <div class="pagination" ng-show="app.page.totalPages > 1">
+                    <button class="btn btn-sm btn-secondary"
+                            ng-disabled="app.page.current === 0"
+                            ng-click="app.goToPage(0)">«</button>
+                    <button class="btn btn-sm btn-secondary"
+                            ng-disabled="app.page.current === 0"
+                            ng-click="app.goToPage(app.page.current - 1)">‹</button>
+                    <span class="page-info">
+                        Page {{ app.page.current + 1 }} of {{ app.page.totalPages }}
+                        &nbsp;({{ app.page.totalElements }} items)
+                    </span>
+                    <button class="btn btn-sm btn-secondary"
+                            ng-disabled="app.page.last"
+                            ng-click="app.goToPage(app.page.current + 1)">›</button>
+                    <button class="btn btn-sm btn-secondary"
+                            ng-disabled="app.page.last"
+                            ng-click="app.goToPage(app.page.totalPages - 1)">»</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ══════════════════════════════════════════════════════════
+             CATEGORIES VIEW
+        ═══════════════════════════════════════════════════════════ -->
+        <div ng-show="app.currentView === 'categories'">
+            <div class="page-header">
+                <h1>Categories</h1>
+                <button class="btn btn-primary" ng-click="app.openCategoryForm()">+ Add Category</button>
+            </div>
+
+            <div class="loading" ng-show="app.loading.categories">Loading categories…</div>
+
+            <div ng-hide="app.loading.categories">
+                <table class="table" ng-show="app.categories.length > 0">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Name</th>
+                            <th>Description</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr ng-repeat="c in app.categories">
+                            <td>{{ c.id }}</td>
+                            <td><strong>{{ c.name }}</strong></td>
+                            <td>{{ c.description || '—' }}</td>
+                            <td class="actions">
+                                <button class="btn btn-sm btn-primary"
+                                        ng-click="app.openCategoryForm(c)">Edit</button>
+                                <button class="btn btn-sm btn-danger"
+                                        ng-click="app.deleteCategory(c.id)">Delete</button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div class="empty-state" ng-show="app.categories.length === 0">
+                    No categories yet. <a href="#" ng-click="app.openCategoryForm()">Add one now.</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- ══════════════════════════════════════════════════════════
+             LOW STOCK VIEW
+        ═══════════════════════════════════════════════════════════ -->
+        <div ng-show="app.currentView === 'lowstock'">
+            <div class="page-header">
+                <h1>⚠ Low Stock Alert</h1>
+                <div class="threshold-control">
+                    <label>Threshold:
+                        <input type="number" class="input input-sm" min="1"
+                               ng-model="app.lowStockThreshold"
+                               ng-change="app.loadLowStock()" />
+                    </label>
+                </div>
+            </div>
+
+            <div class="loading" ng-show="app.loading.lowstock">Loading…</div>
+
+            <div ng-hide="app.loading.lowstock">
+                <table class="table" ng-show="app.lowStockProducts.length > 0">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>SKU</th>
+                            <th>Category</th>
+                            <th>Price</th>
+                            <th>Stock</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr ng-repeat="p in app.lowStockProducts">
+                            <td>{{ p.name }}</td>
+                            <td><span class="badge">{{ p.sku || '—' }}</span></td>
+                            <td>{{ p.category ? p.category.name : '—' }}</td>
+                            <td class="price">${{ p.price | number:2 }}</td>
+                            <td><span class="stock-low">{{ p.stock }}</span></td>
+                            <td>
+                                <button class="btn btn-sm btn-secondary"
+                                        ng-click="app.openStockModal(p)">Update Stock</button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div class="empty-state success-state" ng-show="app.lowStockProducts.length === 0">
+                    ✅ All products have sufficient stock (above {{ app.lowStockThreshold }}).
+                </div>
+            </div>
+        </div>
+
+    </div><!-- /container -->
+
+
+    <!-- ── MODAL: Add / Edit Product ─────────────────────────────── -->
+    <div class="modal-overlay" ng-show="app.modals.product" ng-click="app.closeModals()"></div>
+    <div class="modal" ng-show="app.modals.product">
+        <div class="modal-header">
+            <h2>{{ app.productForm.id ? 'Edit Product' : 'Add Product' }}</h2>
+            <button class="modal-close" ng-click="app.closeModals()">✕</button>
+        </div>
+        <form name="productFormCtrl" ng-submit="app.saveProduct()" novalidate>
+            <div class="modal-body">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Name *</label>
+                        <input type="text" class="input" ng-model="app.productForm.name"
+                               required maxlength="150" />
+                    </div>
+                    <div class="form-group">
+                        <label>SKU</label>
+                        <input type="text" class="input" ng-model="app.productForm.sku"
+                               maxlength="50" placeholder="e.g. ELEC-001" />
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <textarea class="input" rows="2" ng-model="app.productForm.description"></textarea>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Price *</label>
+                        <input type="number" class="input" ng-model="app.productForm.price"
+                               required min="0.01" step="0.01" />
+                    </div>
+                    <div class="form-group">
+                        <label>Stock</label>
+                        <input type="number" class="input" ng-model="app.productForm.stock"
+                               min="0" />
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Category</label>
+                    <select class="input" ng-model="app.productForm.categoryId">
+                        <option value="">— None —</option>
+                        <option ng-repeat="c in app.categories" value="{{c.id}}">{{c.name}}</option>
+                    </select>
+                </div>
+                <div class="form-error" ng-show="app.formError">{{ app.formError }}</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary"
+                        ng-click="app.closeModals()">Cancel</button>
+                <button type="submit" class="btn btn-primary"
+                        ng-disabled="app.saving">
+                    {{ app.saving ? 'Saving…' : (app.productForm.id ? 'Update' : 'Create') }}
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- ── MODAL: Add / Edit Category ────────────────────────────── -->
+    <div class="modal-overlay" ng-show="app.modals.category" ng-click="app.closeModals()"></div>
+    <div class="modal" ng-show="app.modals.category">
+        <div class="modal-header">
+            <h2>{{ app.categoryForm.id ? 'Edit Category' : 'Add Category' }}</h2>
+            <button class="modal-close" ng-click="app.closeModals()">✕</button>
+        </div>
+        <form ng-submit="app.saveCategory()" novalidate>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Name *</label>
+                    <input type="text" class="input" ng-model="app.categoryForm.name"
+                           required maxlength="100" />
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <input type="text" class="input" ng-model="app.categoryForm.description"
+                           maxlength="255" />
+                </div>
+                <div class="form-error" ng-show="app.formError">{{ app.formError }}</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" ng-click="app.closeModals()">Cancel</button>
+                <button type="submit" class="btn btn-primary" ng-disabled="app.saving">
+                    {{ app.saving ? 'Saving…' : (app.categoryForm.id ? 'Update' : 'Create') }}
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- ── MODAL: Update Stock ────────────────────────────────────── -->
+    <div class="modal-overlay" ng-show="app.modals.stock" ng-click="app.closeModals()"></div>
+    <div class="modal modal-sm" ng-show="app.modals.stock">
+        <div class="modal-header">
+            <h2>Update Stock — {{ app.stockForm.name }}</h2>
+            <button class="modal-close" ng-click="app.closeModals()">✕</button>
+        </div>
+        <form ng-submit="app.saveStock()" novalidate>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>New Stock Quantity</label>
+                    <input type="number" class="input" ng-model="app.stockForm.stock"
+                           required min="0" autofocus />
+                </div>
+                <div class="form-error" ng-show="app.formError">{{ app.formError }}</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" ng-click="app.closeModals()">Cancel</button>
+                <button type="submit" class="btn btn-primary" ng-disabled="app.saving">
+                    {{ app.saving ? 'Saving…' : 'Update' }}
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- AngularJS 1.8 CDN -->
+    <script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.8.3/angular.min.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
